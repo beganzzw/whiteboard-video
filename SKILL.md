@@ -30,4 +30,6 @@ description: 个人手绘白板科普视频制作与复盘。用于白板视频�
 
 ## 按需查阅
 
+写分镜时按解释任务查[镜头语言与动态示例](references/shot-language.md)，把选定动作写进本期分镜。
+
 制作时查[工具链与局部修改](references/toolchain.md)、[场景 DSL](references/dsl.md)、[版式](references/scene-patterns.md)或[贴纸与 Logo](references/stickers.md)。复盘时对照[第 05 期工具调用](references/case-05-tool-calling.md)和[第 06 期智能体执行循环](references/case-06-agent-loop.md)，按“反馈 → 修改 → 采用版本 → 适用范围”提炼经验。
