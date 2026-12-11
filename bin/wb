@@ -11,20 +11,38 @@
 #   wb mix <期> [gain]         混 BGM → <后台>/<期>/outputs/final.mp4
 #   wb cover <期>              出封面 → <期>/封面-4x3.png、封面-3x4.png（scenes.js 里 build 第三参 cover）
 #   wb build <期>              scenes + tts + render + mix + cover 一条龙，出片后自动 clean
+#   wb qa <配置文件>            检查显式指定的实际发布文件 → report.json + evidence/
 #   wb clean <期>              清中间产物：work/frames 静帧、work/out 里已不在场景表的旧分段（分段与 master 保留）
 #   wb open <期>               在 Finder 里打开期目录与后台目录
 #   <期> 可以是目录名、标题或日期的任意子串，如 wb build 薄肌
 set -e
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WB_CALLER_DIR="$(node -p 'process.cwd()')"
+export WB_CALLER_DIR
 cd "$ROOT"
-PROJECTS=$(node -p "require('./lib/paths.cjs').PROJECTS_DIR")
 resolve() { node -p "require('./lib/paths.cjs').resolveProject(process.argv[1])" "$1"; }
 finalOf() { node -p "require('./lib/paths.cjs').projectPaths(process.argv[1]).final" "$1"; }
 studioOf() { node -p "require('./lib/paths.cjs').projectPaths(process.argv[1]).studio" "$1"; }
 
 cmd="$1"; shift || true
 case "$cmd" in
+  qa)
+    [ "$#" -eq 1 ] && [ -n "$1" ] || { echo "用法: wb qa <配置文件>" >&2; exit 2; }
+    QA_CONFIG=$(node -p "require('node:path').resolve(process.env.WB_CALLER_DIR, process.argv[1])" "$1")
+    [ -f "$QA_CONFIG" ] || { echo "找不到 QA 配置：$QA_CONFIG" >&2; exit 2; }
+    [ -f "$ROOT/lib/quality-check.py" ] || { echo "缺少 QA 入口：$ROOT/lib/quality-check.py" >&2; exit 2; }
+    PYTHON=""
+    for candidate in python3 python; do
+      if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
+        PYTHON="$candidate"
+        break
+      fi
+    done
+    [ -n "$PYTHON" ] || { echo "QA 需要可用的 Python 3.11+（python3 或 python）" >&2; exit 2; }
+    exec "$PYTHON" "$ROOT/lib/quality-check.py" --config "$QA_CONFIG"
+    ;;
   new)
+    PROJECTS=$(node -p "require('./lib/paths.cjs').PROJECTS_DIR")
     [ -z "$1" ] && { echo "用法: wb new \"<标题>\""; exit 1; }
     dir="$PROJECTS/$(date +%Y-%m-%d) $1"
     [ -e "$dir" ] && { echo "已存在 $dir"; exit 1; }
@@ -67,7 +85,8 @@ NODE
     [ -f "$P/scenes/cover.json" ] && node lib/render.js "$P" --cover || echo "（没定义封面，跳过；见 wb cover）"
     node lib/render.js "$P" --clean
     echo "成片：$(finalOf "$P")"
+    echo '验收实际发布文件：wb qa <配置文件>'
     ;;
   open) P=$(resolve "$1"); open "$P"; S=$(studioOf "$P"); [ -d "$S" ] && open "$S" ;;
-  *) sed -n '2,16p' "$0" ;;
+  *) sed -n '2,17p' "$0" ;;
 esac
