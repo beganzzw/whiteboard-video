@@ -49,6 +49,8 @@ const brandLayer = document.getElementById('brand');
 const pen = document.getElementById('pen');
 let items = [];        // 场景元素 {kind, start, end, startPt, endPt, ...}
 let brandItems = [];   // 水印元素（同结构）
+let logoAnimation = null;
+let lecturer = null;
 let PEN = { speed: 1000, fillSpeed: 4000, minSeconds: 0.35, gapSeconds: 0.12, charSeconds: [0.06, 0.2], overflow: 0.35, travelMax: 1.6 };
 
 const isCJK = (ch) => /[　-鿿＀-￯]/.test(ch);
@@ -215,13 +217,17 @@ function buildImage(el, files, into, idPrefix) {
   const g = mk('g', { opacity: el.opacity / 100 });
   const clipId = idPrefix + 'ci' + el.id;
   const clip = mk('clipPath', { id: clipId });
-  const cr = mk('rect', { x: el.x - 4, y: el.y - 4, width: 0, height: el.height + 8 });
+  const animation = f?.animation;
+  const pad = animation ? 0 : 4;  // 图集只露出一个完整格，四边紧贴裁切。
+  const clipWidth = el.width + pad * 2;
+  const cr = mk('rect', { x: el.x - pad, y: el.y - pad, width: 0, height: el.height + pad * 2 });
   clip.appendChild(cr); g.appendChild(clip);
-  const im = mk('image', { x: el.x, y: el.y, width: el.width, height: el.height, preserveAspectRatio: 'none', 'clip-path': `url(#${clipId})` });
+  const cols = animation?.columns || 1, rows = animation ? Math.ceil(animation.frameCount / cols) : 1;
+  const im = mk('image', { x: el.x, y: el.y, width: el.width * cols, height: el.height * rows, preserveAspectRatio: 'none', 'clip-path': `url(#${clipId})` });
   if (f) im.setAttributeNS('http://www.w3.org/1999/xlink', 'href', f.dataURL);
   g.appendChild(im);
   into.appendChild(g);
-  return { g, clipRect: cr, natural: Math.max(0.8, el.width / 900 + 0.3), startPt: [el.x - 4, el.y + el.height * 0.5], endPt: [el.x + el.width + 4, el.y + el.height * 0.5] };
+  return { g, image: im, animation, clipWidth, clipRect: cr, natural: Math.max(0.8, el.width / 900 + 0.3), startPt: [el.x - 4, el.y + el.height * 0.5], endPt: [el.x + el.width + 4, el.y + el.height * 0.5] };
 }
 
 function buildAll(elements, files, into, idPrefix) {
@@ -275,7 +281,31 @@ window.setCanvas = function (w, h) {
 window.setPen = function (opts) { Object.assign(PEN, opts || {}); if (opts && opts.color) document.getElementById('penBody').setAttribute('fill', opts.color); };
 
 // 贴纸/Logo 解码完再截图：并行渲染时每页各自装场景，第一帧可能落在图片已露出的时刻
-window.imagesReady = () => Promise.all([...document.querySelectorAll('#layer image, #brand image')].map((im) => im.decode().catch(() => {})));
+window.imagesReady = () => Promise.all([...document.querySelectorAll('#layer image, #brand image')].map((im) =>
+  logoAnimation && brandLayer.contains(im) ? im.decode() : im.decode().catch(() => {})));
+
+window.setLogoAnimation = async function (atlas) {
+  const image = new Image();
+  image.src = atlas.dataURL;
+  await image.decode();
+  if (image.naturalWidth !== atlas.columns * atlas.frameWidth ||
+      image.naturalHeight !== Math.ceil(atlas.frameCount / atlas.columns) * atlas.frameHeight) {
+    throw new Error(`讲师动作图集尺寸与清单不符：${image.naturalWidth}×${image.naturalHeight}`);
+  }
+  logoAnimation = atlas;
+  brandLayer.parentNode.appendChild(brandLayer);  // 抬笔跨场移动时，笔尖从讲师后面经过。
+};
+
+window.setLecturerPerformance = async function ({ body, face, track, videoFps, performanceFps, frameWidth, frameHeight }) {
+  const api = window.LecturerPerformance;
+  if (typeof api?.load !== 'function') throw new Error('讲师表演脚本缺少 LecturerPerformance.load');
+  const performer = await api.load({ body, face });
+  const canvas = document.createElement('canvas');
+  canvas.width = frameWidth; canvas.height = frameHeight;
+  canvas.style.cssText = 'display:block;width:100%;height:100%';
+  lecturer = { performer, track, videoFps, performanceFps, canvas, ctx: canvas.getContext('2d') };
+  brandLayer.parentNode.appendChild(brandLayer);
+};
 
 window.loadScene = function (elements, beatOf, beats, files, sceneEnd) {
   layer.innerHTML = '';
@@ -294,15 +324,17 @@ window.setBrand = function (brand, drawWindow) {
   const size = wm.size || 36, margin = wm.margin || 56, pos = wm.position || 'top-right';
   brandLayer.setAttribute('opacity', wm.opacity == null ? 0.75 : wm.opacity);
   const els = []; const files = {};
+  const hasLogo = !!(lecturer || logoAnimation || brand.logo);
   let w, h;
-  if (brand.logo) {
+  if (hasLogo) {
     h = wm.logoHeight || size * 1.6; w = Math.round(h * (brand.logoAspect || 1));
   } else {
     // 估宽：CJK 每字 size，其它 0.55
     w = 0; for (const ch of brand.name) w += isCJK(ch) ? size : size * 0.55; h = size * 1.25;
   }
   const x = pos.endsWith('left') ? margin : 1920 - margin - w;
-  const y = pos.startsWith('bottom') ? 940 - h : margin;
+  const bottomEdge = wm.bottomMargin == null ? 940 : document.getElementById('stage').viewBox.baseVal.height - wm.bottomMargin;
+  const y = pos.startsWith('bottom') ? bottomEdge - h : margin;
   const ink = brand.ink || '#1e1e1e', accent = brand.accent || '#2f9e44';
   const baseEl = (type, o) => ({ id: 'wm' + els.length, type, angle: 0, strokeColor: ink, backgroundColor: 'transparent', fillStyle: 'solid', strokeWidth: 2, strokeStyle: 'solid', roughness: 1, opacity: 100, seed: 4242 + els.length, roundness: null, ...o });
   if (wm.sparkle !== false) {
@@ -311,9 +343,13 @@ window.setBrand = function (brand, drawWindow) {
     const xs = star.map((p) => p[0]), ys = star.map((p) => p[1]); const mx = Math.min(...xs), my = Math.min(...ys);
     els.push(baseEl('line', { x: mx, y: my, width: Math.max(...xs) - mx, height: Math.max(...ys) - my, points: star.map((p) => [p[0] - mx, p[1] - my]), strokeColor: accent, backgroundColor: accent, strokeWidth: 2, roughness: 0.8 }));
   }
-  if (brand.logo) {
+  if (lecturer) {
+    const slot = mk('foreignObject', { x, y, width: w, height: h });
+    slot.appendChild(lecturer.canvas);
+    brandLayer.appendChild(slot);
+  } else if (hasLogo) {
     els.push(baseEl('image', { x, y, width: w, height: h, fileId: 'wmlogo', roughness: 0 }));
-    files.wmlogo = { dataURL: brand.logo };
+    files.wmlogo = { dataURL: logoAnimation?.dataURL || brand.logo, animation: logoAnimation };
   } else {
     els.push(baseEl('text', { x, y, width: w, height: h, text: brand.name, fontSize: size, lineHeight: 1.25, textAlign: 'left', roughness: 0 }));
   }
@@ -323,7 +359,7 @@ window.setBrand = function (brand, drawWindow) {
   }
   const built = buildAll(els, files, brandLayer, 'b');
   // 文字实际宽度可能与估算不同：靠右时整体平移对齐右边距
-  if (!brand.logo && !pos.endsWith('left')) {
+  if (!hasLogo && !pos.endsWith('left')) {
     const tb = built.find((b) => b.kind === 'text');
     const dx = (x + w) - (tb.parts[0].x0 + tb.parts[0].width);
     if (Math.abs(dx) > 1) brandLayer.setAttribute('transform', `translate(${dx.toFixed(1)},0)`);
@@ -334,7 +370,7 @@ window.setBrand = function (brand, drawWindow) {
   const span = drawWindow ? (drawWindow[1] - drawWindow[0]) : 1;
   for (const b of built) { const d = Math.max(0.25, b.natural) / total * span; b.start = t; b.end = t + d; t = b.end; }
   brandItems = built;
-  return built.length;
+  return built.length + (lecturer ? 1 : 0);
 };
 
 function setStrokeProgress(p, f) {
@@ -358,7 +394,7 @@ function setStrokeProgress(p, f) {
 function progressItem(b, f) {
   let tip = null;
   if (b.kind === 'image') {
-    const w = clamp01(f) * (b.el.width + 8);
+    const w = clamp01(f) * b.clipWidth;
     b.clipRect.setAttribute('width', w);
     if (f > 0 && f < 1) tip = [b.el.x - 4 + w, b.el.y + b.el.height * (0.5 + 0.4 * Math.sin(f * Math.PI * 7))];
   } else if (b.kind === 'text') {
@@ -426,13 +462,28 @@ function updateCaption(t) {
 }
 
 const bg1 = document.getElementById('bg1');
-window.seek = function (t) {
+window.seek = function (t, videoFrame = 0) {
   // 每帧整屏重画：Chromium 默认只重画变了的区域，笔尖附近的抗锯齿会带上一帧的痕迹，帧就跟出帧顺序有关了。
   // 底色矩形原地重插一次 = 整屏失效，每帧只由 t 决定，多页并行才能和单页逐帧一致（实测不变慢）
   bg1.parentNode.insertBefore(bg1, bg1.nextSibling);
   updateCaption(t);
+  if (lecturer && lecturer.canvas.isConnected) {
+    const { performer, track, videoFps, performanceFps, canvas, ctx } = lecturer;
+    const tick = Math.floor(videoFrame * performanceFps / videoFps);
+    const pose = performer.frame(tick / performanceFps, track);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(pose, 0, 0, canvas.width, canvas.height);
+  }
   let tip = null;
-  for (const b of brandItems) { const tp = progressItem(b, (t - b.start) / (b.end - b.start)); if (tp) tip = tp; }
+  for (const b of brandItems) {
+    if (b.animation) {
+      const a = b.animation;
+      const frame = Math.floor(videoFrame * a.fps / a.videoFps) % a.frameCount;
+      b.image.setAttribute('x', b.el.x - (frame % a.columns) * b.el.width);
+      b.image.setAttribute('y', b.el.y - Math.floor(frame / a.columns) * b.el.height);
+    }
+    const tp = progressItem(b, (t - b.start) / (b.end - b.start)); if (tp) tip = tp;
+  }
   for (const b of items) { const tp = progressItem(b, (t - b.start) / (b.end - b.start)); if (tp) tip = tp; }
   if (!tip) tip = travelTip(items, t);
   if (tip) { pen.style.display = ''; pen.setAttribute('transform', `translate(${tip[0].toFixed(1)},${tip[1].toFixed(1)})`); }

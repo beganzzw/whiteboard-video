@@ -8,10 +8,10 @@
 //    s.robot / s.laptop / s.cloud / s.person / s.checkbox / s.moon / s.squiggle
 //  - 人物/器械等复杂图形用贴纸: 先 wb image "<标题>" name="英文描述"，再 s.image(x, y, 'name', { h: 370, align: 'center' })
 //  - 颜色 C.ink/gray/red/green/blue/orange/purple，填充 C.fRed/fGreen/fBlue/fYellow/fPurple/fGray；C.brand 是品牌色（config.json brand.accent），大标题/点睛优先用它
-//  - 右上角 320×130 是品牌水印区（config.json brand.watermark），别放元素；片尾品牌卡由 wb build 自动追加，不用写
+//  - 按 config.json 的 brand.watermark 方位和尺寸为品牌留出空间，wb scenes 会提示重叠的元素。wb build 自动追加片尾品牌卡。
 //  - 封面在文件末尾 cover 函数里定义（s.coverLayout），也可以在里面再加 s.text/s.image 自由发挥（ratio 判断坐标）
 //  - 一段旁白 3~4 句、一屏元素 10~20 个最舒服；全片 6~8 个场景约 2.5~3 分钟
-const { Scene, C, CX, build } = require('__WB_ROOT__/lib/scene-dsl').use(__dirname);
+const { Scene, C, CX, build, watermark } = require('__WB_ROOT__/lib/scene-dsl').use(__dirname);
 const scenes = [];
 
 // ---------- 场景 1：开场 ----------
@@ -55,8 +55,10 @@ const scenes = [];
   s.text(CX, 370, 'B  →  会做', { size: 72, align: 'center', color: C.purple });
   s.nextBeat();
   s.text(CX, 820, '你会先把哪个活儿交给它？', { size: 56, align: 'center' });
-  s.ellipse(1500, 780, 240, 110, { fill: C.fYellow, fillStyle: 'solid' });
-  s.text(1620, 812, '评论区聊聊', { size: 36, align: 'center' });
+  const reserveBottomRight = watermark?.position === 'bottom-right' && watermark.enabled !== false && watermark.bottomMargin != null;
+  const commentX = reserveBottomRight ? 300 : 1620;
+  s.ellipse(commentX - 120, 780, 240, 110, { fill: C.fYellow, fillStyle: 'solid' });
+  s.text(commentX, 812, '评论区聊聊', { size: 36, align: 'center' });
   scenes.push(s);
 }
 
