@@ -7,6 +7,8 @@ description: 个人手绘白板科普视频制作与复盘。用于白板视频�
 
 接手作品先看该期 README，找到当前手写源、采用版本和发布记录。《AI知识大赏》沿用[系列默认](references/personal-style.md)，本次明确要求优先。按用户要改的环节工作。改开头、压时长或另剪平台版时，从本期已确认版本继承片尾口播、字幕和系列尾标。每个视频版本都从正式 MP4 [核对完整片尾](references/delivery-qa.md#逐版核对片尾)。
 
+交付洞察时读[洞察交付与版本核对](https://github.com/beganzzw/simon-skills/blob/ad472e8a94f542b806626045433310044f0c23e3/skills/video-common/references/desk-delivery.md)及[本系列发布约定](references/publish.md)。沿用原作品 ID，横竖专剪、图组与文章分别验收，按渠道核对。
+
 ## 选题与立项
 
 《AI知识大赏》推荐新题前先[核对全部往期实际内容](references/personal-style.md#新选题查重)，开工前复核最终方案。实质重复默认不推荐、不制作。只有用户明确知晓重复且仍坚持重做时才例外。
