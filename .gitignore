@@ -6,3 +6,6 @@ assets/bgm.mp3
 *.log
 .DS_Store
 templates/scenes/
+
+__pycache__/
+*.pyc
