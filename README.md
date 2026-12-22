@@ -6,6 +6,8 @@
 2. 哪条新证据改变了下一步判断？检查画面、旁白和字幕的揭晓顺序。
 3. 封面缩到信息流大小，首先读到的是什么知识点？
 
+《AI知识大赏》推荐前按[系列定位与立项五问](references/series-fit.md)检查 AI 机制与新增收获。换案例时重查证据能否回答开场问题，交付前按实际版本做[内容复核](references/delivery-qa.md#系列内容复核)。`wb qa` 只处理技术检查和待审提示。
+
 [技能入口](SKILL.md) · [系列默认](references/personal-style.md) · [单片方案简表](references/episode-brief-template.md) · [上游白板渲染样片](assets/sample-preview.mp4)
 
 ## 安装
