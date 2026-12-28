@@ -20,8 +20,57 @@ $W build "<标题>"
 - 标准 `image` 的四宫格一次≤4张；`--single`、`--rekey`、`--ref`、`--likeness`见素材参考。其他生图工具按各自接口，记录实际来源。
 - `scenes` / `tts` / `render [scene|99-brand]` / `mix [gain]` / `clean` / `open` / `list`为原工具分步入口。
 - 期参数支持标题子串；存在重名或多个版本时先确认唯一匹配，不能渲染错期。
-- 标准 `build` 可自动clean，删除静帧和不在场景表中的旧分段。需要保留的验收证据和里程碑在执行前放到明确的版本目录。
+- 标准 `wb build "<期>"` 完整出片后自动执行 `clean`。本次应写出的分段、`master.mp4`、成片和已定义的封面，缺失、为空或仍是上次的文件时停止，保留中间文件。工具用文件身份、大小和纳秒时间判断是否写入，允许新旧成片内容相同。实际内容仍需单独运行 `wb qa` 核验。调试时用 `wb build "<期>" --keep` 跳过本次清理。
+- `wb clean` 只处理本工程生成记录与当前内容匹配的 `work/frames/` 静帧、`work/out/list.txt` 或临时拼接清单，以及已退出场景表的旧分段。保留在用分段、尾卡、`master.mp4`、成片、未知文件和未登记的历史文件。遇到已有的手写清单或拼接失败留下的 `list.txt`，新一轮另建清单。长期留用的对照样本另存版本目录，避免下次重渲覆盖同名输出。
+- 成功渲染时，`work/.wb-build-clean.json` 记录本工程生成的文件及 SHA-256，`work/.wb-build-clean.key` 用于校验记录。两者留在本机后台，密钥不进入交付包。校验失败时先核对工程位置与记录，不要手改清单或追认旧文件。此校验能识别单独修改的清单，无法防范同时掌握清单和密钥的本地程序。
 - 标准 `render <期> 03-xxx` 只重渲指定段，再按完整场景表重拼master；启用尾卡时复用已有 `99-brand.mp4`，不会自动重画它。尾卡内容变化需另跑 `render <期> 99-brand`；缺任何必需分段时不会生成新master，须补齐后再mix，不能误混旧master。禁用尾卡后重拼会排除尾卡。自定义管线按自己的入口执行。
+
+## Canvas 试镜与交付收尾
+
+以下命令从技能根目录执行。`P` 指向可信的独立工程，路径相对调用命令时的目录解析，支持中文与空格。要求 Python 3.11+。试镜另需 Node.js、Pillow 和工程本身的字体及绘制依赖。先看工程有没有这些入口，不用标准白板的 `clean` 处理独立工程。
+
+### 制作中的试镜
+
+```bash
+P='/path/to/交付/策划/本期/正片'
+bash bin/wb preview "$P" board             # 全部镜头
+bash bin/wb preview "$P" board 0 3 7       # 镜号从 0 开始
+bash bin/wb preview "$P" still 1.5 4.75   # 按秒抽样
+bash bin/wb preview "$P" still 3.5 --keep # 留原帧看细节
+```
+
+[preview.py](../lib/preview.py) 在 `检查调试/试镜/` 下为每次调用新建目录。先调用 `渲染.cjs clock`，再跑 `board` 或 `still` 和 `预看.py`。兼容近期 60 fps 工程，`clock` 输出带非空来源 `id`、镜头表 `shots` 和切点 `cues` 的 `time.json`。`board` 在每镜时长的 8%、31%、50%、73%、95.1% 处向下取整采样，每镜 5 条记录均含 `shot/frame/errors`。`still` 用秒数乘 60 四舍五入。拼图为每页 12 帧、3 列、每格 500×281，JPEG 质量 93、4:4:4。其他规格先适配和试跑。
+
+- `cleaned` 表示核过时间表、帧清单和拼图内部图块，已移除本次的数字 JPG。打开 `看1.jpg` 等看图，保留 `time.json`、模式 JSON 和 `run.json`。`kept` 表示按 `--keep` 保留原帧。
+- `errors` 表示有绘制问题，按 `errorFrames` 查图。渲染、拼图、输入清单或目录核对失败时退出非零，保留现场。删除途中遇到文件占用时可能已有部分帧移除，查看 `deleted` 并对照目录。试镜工具不回头清扫此前的输出。
+
+### 第一次交给洞察
+
+适用于《AI知识大赏》沿用 `交付/策划/<工程>/正片` 和 `封装/试装/构建记录.json` 的工程。支持一套视频母版、一套独立图片、四份备稿和 v1 核对记录。另剪、旧版修订区、回滚包及独立安装流程沿用各自的核验方式。先完成源片 QA、试装 QA 和终检、正式安装及正式本地核验。等本机工作台识别正式目录后，从目录读取 `WORK_ID`，再运行这一条收尾命令。
+
+```bash
+bash bin/wb desk "$P" --work-id "$WORK_ID"
+```
+
+[stage_archive.py](../lib/stage_archive.py) 按顺序运行工程的 `封装/核对洞察.py --live --formal --work-id …`、`封装/交付终检.py --formal`、`交付复查.py --work-id …`。前两步可能首次写入正式记录。三步与[归档前核对](delivery-qa.md#试装归档前核对)通过后自动精简。整个流程只做本地交付，不代发、不预约。单独 `wb qa` 会写 QA 报告和证据，不触发试装归档。
+
+复用本期 Python 调度脚本时，让 `board` 和 `still` 转交 `python -B -X utf8 <技能>/lib/preview.py <正片目录> <模式> …`，`desk` 转交 `python -B -X utf8 <技能>/lib/stage_archive.py <正片目录> --work-id <实取ID> --desk`。保留本期原有成片、来源和身份核验，子进程失败立即停止。归档后复查试装 QA 时从技能 `lib` 导入 `stage_archive.stage_evidence(正片目录, 正式目录)`，两个参数均为 `Path`，返回该正式清单对应的试装验收目录。原报告保留生成时的绝对输入路径。
+
+### 预查和恢复
+
+以下为独立维护入口。日常 `desk` 成功后无需再运行 `--finish`。
+
+```bash
+bash bin/wb archive "$P" --work-id "$WORK_ID"                  # 只读查看候选与保护原因
+bash bin/wb archive "$P" --work-id "$WORK_ID" --finish         # 已有正式清单，离线独立复查后归档或续做
+bash bin/wb archive "$P" --work-id "$WORK_ID" --restore "$BATCH" # 取返回的 batch 或归档子目录名
+```
+
+`plan` 给出候选，`protected` 的 `references` 列出保留原因，`nothing_to_archive` 表示没有匹配项。`archived` 返回批次，`already_archived` 表示该版已完成。`eligibleBytes` 统计匹配文件，`reclaimedBytes` 只计本次实际移除的文件字节，不含回执开销。独立复查、只读预查和复盘都不执行清理。
+
+收尾先写 `封装/试装归档/<批次>/回收中.json`，再整体移动 `试装/`，重新核对后逐件回收，完成复核后将回执改名为 `归档.json`。保留构建记录、原报告、抽帧及其他未回收文件。新一轮重新封装可继续使用 `封装/试装/`。
+
+中断后先检查原位置和批次目录，暂停同一工程的并行写入。原资料仍一致就用 `--finish` 续做。已经移入批次且想撤回时可按批次恢复。恢复逐件从留存文件、正式件或对应源件取回，校验全部 SHA-256 和目录后放回原位，返回 `restored`。已有试装时禁止覆盖。正式件和源件都已更换时，需从版本备份找回至少一份匹配原摘要的文件。修改两处原件前先恢复或另存旧版。回执不能替代备份。
 
 ## 定位画内文字
 

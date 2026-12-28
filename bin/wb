@@ -10,9 +10,12 @@
 #   wb render <期> [scene]     渲染 → <后台>/<期>/work/out/master.mp4
 #   wb mix <期> [gain]         混 BGM → <后台>/<期>/outputs/final.mp4
 #   wb cover <期>              出封面 → <期>/封面-4x3.png、封面-3x4.png（scenes.js 里 build 第三参 cover）
-#   wb build <期>              scenes + tts + render + mix + cover 一条龙，出片后自动 clean
+#   wb build <期> [--keep]     scenes + tts + render + mix + cover，成功后默认清理已登记中间文件
+#   wb preview <正片目录> board [镜号...] 或 still <秒...> [--keep]   试镜通过后自动精简
+#   wb desk <正片目录> --work-id <ID>   本机回读、终检、归档
+#   wb archive <正片目录> --work-id <ID> [--finish | --restore 批次]   默认只读
 #   wb qa <配置文件>            检查显式指定的实际发布文件 → report.json + evidence/
-#   wb clean <期>              清中间产物：work/frames 静帧、work/out 里已不在场景表的旧分段（分段与 master 保留）
+#   wb clean <期>              仅清理记录匹配的静帧、拼接清单和过期分段，保留在用分段与 master
 #   wb open <期>               在 Finder 里打开期目录与后台目录
 #   <期> 可以是目录名、标题或日期的任意子串，如 wb build 薄肌
 set -e
@@ -26,11 +29,7 @@ studioOf() { node -p "require('./lib/paths.cjs').projectPaths(process.argv[1]).s
 
 cmd="$1"; shift || true
 case "$cmd" in
-  qa)
-    [ "$#" -eq 1 ] && [ -n "$1" ] || { echo "用法: wb qa <配置文件>" >&2; exit 2; }
-    QA_CONFIG=$(node -p "require('node:path').resolve(process.env.WB_CALLER_DIR, process.argv[1])" "$1")
-    [ -f "$QA_CONFIG" ] || { echo "找不到 QA 配置：$QA_CONFIG" >&2; exit 2; }
-    [ -f "$ROOT/lib/quality-check.py" ] || { echo "缺少 QA 入口：$ROOT/lib/quality-check.py" >&2; exit 2; }
+  qa|preview|archive|desk)
     PYTHON=""
     for candidate in python3 python; do
       if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' >/dev/null 2>&1; then
@@ -38,8 +37,20 @@ case "$cmd" in
         break
       fi
     done
-    [ -n "$PYTHON" ] || { echo "QA 需要可用的 Python 3.11+（python3 或 python）" >&2; exit 2; }
-    exec "$PYTHON" "$ROOT/lib/quality-check.py" --config "$QA_CONFIG"
+    [ -n "$PYTHON" ] || { echo "需要可用的 Python 3.11+（python3 或 python）" >&2; exit 2; }
+    if [ "$cmd" != qa ]; then
+      cd - >/dev/null
+      case "$cmd" in
+        preview) exec "$PYTHON" -B -X utf8 "$ROOT/lib/preview.py" "$@" ;;
+        desk) exec "$PYTHON" -B -X utf8 "$ROOT/lib/stage_archive.py" --desk "$@" ;;
+        archive) exec "$PYTHON" -B -X utf8 "$ROOT/lib/stage_archive.py" "$@" ;;
+      esac
+    fi
+    [ "$#" -eq 1 ] && [ -n "$1" ] || { echo "用法: wb qa <配置文件>" >&2; exit 2; }
+    QA_CONFIG=$(node -p "require('node:path').resolve(process.env.WB_CALLER_DIR, process.argv[1])" "$1")
+    [ -f "$QA_CONFIG" ] || { echo "找不到 QA 配置：$QA_CONFIG" >&2; exit 2; }
+    [ -f "$ROOT/lib/quality-check.py" ] || { echo "缺少 QA 入口：$ROOT/lib/quality-check.py" >&2; exit 2; }
+    exec "$PYTHON" -B -X utf8 "$ROOT/lib/quality-check.py" --config "$QA_CONFIG"
     ;;
   new)
     PROJECTS=$(node -p "require('./lib/paths.cjs').PROJECTS_DIR")
@@ -72,21 +83,39 @@ NODE
     P=$(resolve "$1"); shift; node lib/fetch-logo.mjs "$P" "$@" ;;
   tts) P=$(resolve "$1"); shift; node lib/tts-mimo.mjs "$P" "$@" ;;
   render) P=$(resolve "$1"); shift; node lib/render.js "$P" "$@" ;;
-  clean) P=$(resolve "$1"); node lib/render.js "$P" --clean ;;
+  clean)
+    [ "$#" -eq 1 ] && [ -n "$1" ] || { echo '用法: wb clean <期>' >&2; exit 2; }
+    P=$(resolve "$1")
+    node lib/render.js "$P" --clean
+    ;;
   cover) P=$(resolve "$1"); node "$P/scenes.js" >/dev/null; node lib/render.js "$P" --cover ;;
   mix) P=$(resolve "$1"); shift; node lib/mix-bgm.mjs "$P" "$@"; node "$P/scenes.js" >/dev/null ;;
   build)
+    if [ -z "${1:-}" ] || [[ "$1" == --* ]] || [ "$#" -gt 2 ] || { [ "$#" -eq 2 ] && [ "$2" != --keep ]; }; then
+      echo '用法: wb build <期> [--keep]' >&2
+      exit 2
+    fi
     P=$(resolve "$1")
     node "$P/scenes.js"
     node lib/tts-mimo.mjs "$P"
     node lib/render.js "$P"
+    final=$(finalOf "$P")
+    previous=$(node -p "require('./lib/build-clean.cjs').outputStamp(process.argv[1])" "$final")
     node lib/mix-bgm.mjs "$P"
+    node -e "require('./lib/build-clean.cjs').verifyOutput(process.argv[1], process.argv[2], '成片')" "$final" "$previous"
     node "$P/scenes.js" >/dev/null   # 刷新旁白稿里的时长与成片链接
-    [ -f "$P/scenes/cover.json" ] && node lib/render.js "$P" --cover || echo "（没定义封面，跳过；见 wb cover）"
-    node lib/render.js "$P" --clean
-    echo "成片：$(finalOf "$P")"
+    if [ -f "$P/scenes/cover.json" ]; then
+      node lib/render.js "$P" --cover
+    else
+      echo '（没定义封面，跳过）'
+    fi
+    [ -s "$final" ] || { echo '未找到成片，保留中间文件' >&2; exit 1; }
+    if [ "${2:-}" != --keep ]; then
+      node lib/render.js "$P" --clean
+    fi
+    echo "成片：$final"
     echo '验收实际发布文件：wb qa <配置文件>'
     ;;
   open) P=$(resolve "$1"); open "$P"; S=$(studioOf "$P"); [ -d "$S" ] && open "$S" ;;
-  *) sed -n '2,17p' "$0" ;;
+  *) awk 'NR==1 { next } !/^#/ { exit } { print }' "$ROOT/bin/wb" ;;
 esac
