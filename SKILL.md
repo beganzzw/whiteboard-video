@@ -1,6 +1,6 @@
 ---
 name: whiteboard-video
-description: 个人手绘白板科普视频制作与交付。用于白板视频、边画边讲、whiteboard video，以及《AI知识大赏》的系列定位、选题立项、知识匹配检查、内容策划、旁白、画面、配音、字幕、封面、独立图片组和交付验收。区分长期通用规则、系列默认和单片选择。
+description: 个人手绘白板科普视频制作与交付。用于白板视频、边画边讲、whiteboard video，以及《AI知识大赏》的系列定位、选题立项、知识匹配检查、内容策划、旁白、画面、配音、字幕、封面、独立图片组、交付验收和制作复盘。区分长期通用规则、系列默认和单片选择。
 ---
 
 # 手绘白板科普视频
@@ -58,6 +58,6 @@ description: 个人手绘白板科普视频制作与交付。用于白板视频�
 
 ## 按需查阅
 
-写分镜时按解释任务查[镜头语言与动态示例](references/shot-language.md)，把选定动作写进本期分镜。
+写分镜时按解释任务查[镜头语言与动态示例](references/shot-language.md)，把选定动作写进本期分镜。遇到“候选怎么变成结果”“两次到底哪里相同”或需要另剪时，按需查[第 23～28 期制作复盘](references/case-23-28.md)。
 
 制作时查[工具链与局部修改](references/toolchain.md)、[场景 DSL](references/dsl.md)、[版式](references/scene-patterns.md)或[贴纸与 Logo](references/stickers.md)。复盘时对照[第 05 期工具调用](references/case-05-tool-calling.md)和[第 06 期智能体执行循环](references/case-06-agent-loop.md)，按“反馈 → 修改 → 采用版本 → 适用范围”提炼经验。
